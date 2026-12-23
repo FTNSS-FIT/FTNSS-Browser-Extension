@@ -43,7 +43,7 @@ export function elementNode(tagName, children) {
   };
 }
 
-/** A page that also has a title and headings, which tier 1 compares listing names with. */
+/** A page that also has a title, and headings, which tier 1 compares listing names with. */
 export function namedDocument({ title = '', headings = [] }, ...blocks) {
   return {
     title,

@@ -124,3 +124,29 @@ test('the old address does not count as the new page’s address', async () => {
     tab.close();
   }
 });
+
+test('an address shown beside the old coordinate does not count either', async () => {
+  const tab = await open(NOTHING);
+  try {
+    tab.page.address = true;
+    tab.page.reading = found(1);
+    await tab.wait(250); // coordinate and address on the same look, which ends the timer
+    await tab.go('b');
+    assert.equal(tab.timing().addressReadyMs, null);
+  } finally {
+    tab.close();
+  }
+});
+
+test('a coordinate that came after the timer gave up is still the old page’s', async () => {
+  const tab = await open(NOTHING);
+  try {
+    await tab.wait(6000);
+    tab.page.reading = found(1);
+    tab.timing(); // the popup reads it
+    await tab.go('b');
+    assert.equal(tab.timing().readingReadyMs, null);
+  } finally {
+    tab.close();
+  }
+});

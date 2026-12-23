@@ -495,6 +495,7 @@ const KNOWN_REASONS = new Set([
   'structured data and map link disagreed about the location',
   'structured data and rendered address disagreed',
   'coordinates could not be attributed among several listings',
+  'coordinates belong to a listing the page is not named after',
   'page did not settle after navigation',
 ]);
 

@@ -108,6 +108,14 @@
   let oldPoint = null;
   let lastHadAddress = false;
   let oldAddressMayRemain = false;
+  /** Notes what is on screen now, for the page after this one. Returns whether an address is. */
+  function remember({ result, tiers }) {
+    if (result.status === 'found') lastPoint = { lat: result.lat, lon: result.lon };
+    const hasAddress = tiers.tier3.status === 'found_address';
+    if (!hasAddress) oldAddressMayRemain = false; // gone, so the next one belongs to this page
+    lastHadAddress = hasAddress;
+    return hasAddress;
+  }
   const isOldPoint = (r) => oldPoint != null && r.lat === oldPoint.lat && r.lon === oldPoint.lon;
 
   async function watchForReadiness() {
@@ -130,8 +138,9 @@
       // (Codex review round 21, PR #1.)
       const extraction = runExtraction(document);
       const status = extraction.result.status;
+      // Before the coordinate check, which ends the loop: the next page needs to know about both.
+      const hasAddress = remember(extraction);
       if (status === 'found' && !isOldPoint(extraction.result)) {
-        lastPoint = { lat: extraction.result.lat, lon: extraction.result.lon };
         readingReadyMs = readyAt == null ? null : Math.max(0, performance.now() - readyAt);
         // The coordinate became available at some point between the previous probe and this one, so
         // the true readiness is up to one probe interval EARLIER than measured. Without carrying
@@ -149,9 +158,6 @@
       // visible-address readiness of a few hundred milliseconds on pages that never rendered one at
       // all, and the latency finding is one of the few numbers here nobody can sanity-check by eye.
       // (Codex, PR #10.)
-      const hasAddress = extraction.tiers.tier3.status === 'found_address';
-      if (!hasAddress) oldAddressMayRemain = false; // gone, so the next one belongs to this page
-      else if (!oldAddressMayRemain) lastHadAddress = true;
       if (hasAddress && !oldAddressMayRemain && addressReadyMs == null) {
         addressReadyMs = readyAt == null ? null : Math.max(0, performance.now() - readyAt);
       }
@@ -206,6 +212,7 @@
 
     const started = performance.now();
     const extraction = runExtraction(document);
+    remember(extraction); // a coordinate that came after the timer gave up is still this page's
 
     sendResponse({
       result: extraction.result,

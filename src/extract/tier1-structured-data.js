@@ -158,12 +158,15 @@ const nameKey = (value) =>
     ? value.slice(0, 300).normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
     : '';
 
-/** What the page calls itself: its title and main headings. */
-function pageNames(doc) {
-  const texts = [doc.title];
-  for (const heading of Array.from(doc.querySelectorAll('h1')).slice(0, 5)) texts.push(heading.textContent);
-  return texts.map(nameKey).filter((name) => name.length > 0);
-}
+/**
+ * What the page calls itself: its main headings. Not its title, which usually ends with the site's
+ * own name, so a node describing the site would pass for the listing.
+ */
+const pageNames = (doc) =>
+  Array.from(doc.querySelectorAll('h1'))
+    .slice(0, 5)
+    .map((heading) => nameKey(heading.textContent))
+    .filter((name) => name.length > 0);
 
 const containsName = (text, name) => ` ${text} `.includes(` ${name} `);
 
@@ -173,7 +176,7 @@ const containsName = (text, name) => ` ${text} `.includes(` ${name} `);
  *
  * Deliberately narrow. Refusing every page that has a node without a location took Airbnb from 100%
  * to 0%, because its pages carry several such nodes. This needs three things the page states itself:
- * the coordinate has a name, that name is not in the page's title or headings, and another listing's
+ * the coordinate has a name, that name is not in the page's main headings, and another listing's
  * name is. A coordinate without a name is still accepted, so that part of the gap stays open.
  */
 function coordinateIsAnotherListings(doc, candidates) {
