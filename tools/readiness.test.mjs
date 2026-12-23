@@ -66,10 +66,13 @@ async function open(first, { tools = true } = {}) {
       listeners.popstate?.();
       await flush();
     },
-    timing() {
+    ask() {
       let reply;
       answer({ type: 'FTNSS_READ' }, { id: 'x' }, (r) => { reply = r; });
-      return reply.timing;
+      return reply;
+    },
+    timing() {
+      return this.ask().timing;
     },
     close() {
       globalThis.setTimeout = real.setTimeout;
@@ -192,6 +195,7 @@ test('switching the tools off stops the reading on a page that is already open',
     await tab.go('b');
     await tab.wait(6000);
     assert.equal(tab.reads(), before);
+    assert.equal(tab.ask().provisional, false, 'nothing is being timed, so nothing is still settling');
     await tab.setTools(true); // and on again, without a second set of listeners
     tab.page.reading = found(9);
     await tab.go('c');
