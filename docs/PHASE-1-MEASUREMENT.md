@@ -143,6 +143,8 @@ Deliberately, **no page identifier**: not the URL, not the hostname, not the add
   decides it belongs, where a denylist protects only the fields somebody remembered.
 - Coordinates are stored only as the 250m-grid point the product would itself transmit, and that
   rounding is **re-applied at the storage boundary** so it does not depend on the caller remembering.
+- **Counts of what the page describes**: how many listings and addresses, and how many agree. Whole
+  numbers, capped at 99, and never the text that was counted.
 - Timestamps are **date-only**. A precise time beside a site label is the makings of a browsing log,
   and nothing in the report groups more finely than a day.
 

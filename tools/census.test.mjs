@@ -86,3 +86,33 @@ test('the export keeps whole numbers and one yes or no, and drops the rest', () 
   assert.ok(!('text' in out.census));
   assert.equal(exportableRecords([{ census: null }])[0].census, null);
 });
+
+test('a listing that contradicts itself is not counted at all', () => {
+  const c = census([hotel('12 Example Street', {
+    geo: [{ latitude: 51.5, longitude: -0.12 }, { latitude: 48.8, longitude: 2.35 }],
+  })]);
+  assert.equal(c.listings, undefined);
+  assert.equal(exportableRecords([{ census: c }])[0].census.bare, null);
+});
+
+test('the counting is not part of the reading time', () => {
+  const real = performance.now;
+  let now = 0;
+  performance.now = () => now;
+  try {
+    const slow = { get textContent() { now += 100; return '12 Example Street, Exampleton'; } };
+    const doc = page([hotel('12 Example Street')], { address: [slow, { ...textNode('9 Other Road, Exampleton') }] });
+    now = 0;
+    const alone = runExtraction(doc).timing.totalMs;
+    now = 0;
+    assert.equal(runExtraction(doc, { census: true }).timing.totalMs, alone);
+    assert.ok(now > alone, 'the count did read the page again');
+  } finally {
+    performance.now = real;
+  }
+});
+
+const source = await import('node:fs').then((fs) => fs.readFileSync(new URL('../src/content.js', import.meta.url), 'utf8'));
+test('the page script reports that time, not its own clock', () => {
+  assert.match(source, /totalMs: extraction\.timing\.totalMs/);
+});

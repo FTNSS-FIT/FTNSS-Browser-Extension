@@ -191,8 +191,11 @@ screen, how many differ and how many match the structured one; streets with and 
 
 **What decides it,** over a normal batch of about 20 pages a site:
 
-- "first address on screen is not the structured one, and a later one is" above zero: look further
-  than the first. If it stays at zero, leave the rule alone.
+- "first address on screen matches, and others differ": the pages where rule 1 could be wrong, and
+  also the pages a stricter rule would refuse. Open them. If the match is ever a different hotel, the
+  rule must change; if it never is, leave it alone.
+- "first address on screen is not the structured one, and a later one is": pages refused today that
+  looking further than the first would read. This is about lost readings, not wrong ones.
 - "a street without a building number, accepted because of its postcode": open those pages before
   changing anything. The country is not recorded (DECISIONS 13), so measure one market at a time.
 - "a coordinate whose listing has no name" near zero: refuse those pages. Common: leave it.

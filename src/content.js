@@ -251,7 +251,6 @@
     if (sender.id !== chrome.runtime.id || sender.tab != null) return false;
     if (message?.type !== 'FTNSS_READ') return false;
 
-    const started = performance.now();
     const extraction = runExtraction(document, { census: measuring });
     remember(extraction); // a coordinate that came after the timer gave up is still this page's
 
@@ -269,7 +268,8 @@
         tier3Reason: extraction.tiers.tier3.reason ?? null,
       },
       timing: {
-        totalMs: Math.round((performance.now() - started) * 100) / 100,
+        // The three readers only. The counting is ours, and the product would not spend it.
+        totalMs: extraction.timing.totalMs,
         // Null when this page has not yet become readable, or when a navigation voided the
         // measurement. Null means unmeasured; the report counts it separately and never as a pass.
         readingReadyMs: readinessSettled && readingReadyMs != null ? Math.round(readingReadyMs) : null,

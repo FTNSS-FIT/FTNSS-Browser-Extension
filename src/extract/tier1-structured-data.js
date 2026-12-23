@@ -461,11 +461,8 @@ export function extractFromStructuredData(doc) {
 
       const coordinates = coordinatesIn(node);
       if (coordinates.conflicting) {
-        return {
-          ...ambiguous('structured data described two different places'),
-          addressComponents,
-          census: structuredCensus(candidateList, lodgingNodes),
-        };
+        // No census: the rest of the page was not read, and a part of a count reads like a count.
+        return { ...ambiguous('structured data described two different places'), addressComponents };
       }
       if (!coordinates.found) {
         // Distinguish "no coordinates published" from "coordinates published in a form we refused".
