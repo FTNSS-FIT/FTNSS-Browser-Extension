@@ -37,7 +37,7 @@ let inFlight = null;
  * site, mobile and partner all filter on, and keying on days had this extension filtering by a
  * column the rest of the platform ignores.
  *
- * All six ship, including the two that may have no inventory near any given search. `weekend` is
+ * All six ship, including the two that may have no inventory near any given search. `three_day` is
  * the 3-day pass. `quarter` is the 90-day one and exists for a legal reason rather than a product
  * one — Pennsylvania caps prepaid membership contracts at three months, so it is how a PA gym sells
  * anything longer than a month, and there is a live PA gym. Removing a filter because a query
@@ -49,7 +49,7 @@ let inFlight = null;
  */
 const PASS_KINDS = Object.freeze([
   { kind: 'day', label: 'Day' },
-  { kind: 'weekend', label: '3 day' },
+  { kind: 'three_day', label: '3 day' },
   { kind: 'week', label: 'Week' },
   { kind: 'month', label: 'Month' },
   { kind: 'quarter', label: '90 day' },
@@ -217,6 +217,11 @@ async function search(root, body, prefs) {
   const mine = generation;
   const stale = () => mine !== generation;
 
+  // At once, and before anything is awaited. Reading the page can take nine seconds, and on a page
+  // that is not a listing it always does, so the press looked ignored. It also takes the button away,
+  // so a second press cannot start a second search.
+  body.replaceChildren(el('div', 'Reading this page…', 'state'));
+
   const endpoint = await loadEndpoint();
   const say = (message, className = 'state') => {
     if (stale()) return;
@@ -283,6 +288,10 @@ export function applicableFilters(gyms) {
     // has opening times but no `open` flag has `hours != null` everywhere and yet cannot put a
     // single row through this filter.
     openNow: gyms.some((g) => typeof g.hours?.open === 'boolean'),
+    // Whether the answer says anything about passes, and whether it does for every gym. Only then
+    // can a kind that is missing be called one that nobody sells.
+    passesKnown: gyms.some((g) => g.passes != null),
+    allPassesKnown: gyms.every((g) => g.passes != null),
     kinds: new Set(
       PASS_KINDS.map((p) => p.kind).filter((kind) =>
         gyms.some((g) => (g.passes ?? []).some((p) => p.kind === kind)),
@@ -355,7 +364,7 @@ function renderResults(root, body, prefs, gyms, result, endpoint) {
     chip.setAttribute('aria-pressed', String(selectedKind === pass.kind));
     if (!applicable.kinds.has(pass.kind)) {
       chip.disabled = true;
-      chip.title = 'No gym near here sells this pass';
+      if (applicable.allPassesKnown) chip.title = 'No gym near here sells this pass';
     }
     chip.addEventListener('click', () => {
       selectedKind = selectedKind === pass.kind ? null : pass.kind;
@@ -367,8 +376,9 @@ function renderResults(root, body, prefs, gyms, result, endpoint) {
   // "4 of 6" is an answer to the filters; sitting under them it read as a heading for the rows.
   filters.appendChild(el('div', `${shown.length} of ${gyms.length}`, 'label count'));
 
-  body.appendChild(filters);
-  body.appendChild(durations);
+  // An answer without hours or passes gets no filters at all: seven dead buttons that say nothing.
+  if (applicable.openNow || applicable.passesKnown) body.appendChild(filters);
+  if (applicable.passesKnown) body.appendChild(durations);
 
   // --- rows ----------------------------------------------------------------------------------
 

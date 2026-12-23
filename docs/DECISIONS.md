@@ -391,7 +391,7 @@ they stop being a marked estimate and become a number people act on.
 
 **Decided 2026-08-01.**
 
-The filter offers the six canonical `pass_kind` values: `day`, `weekend` (3-day), `week`, `month`,
+The filter offers the six canonical `pass_kind` values: `day`, `three_day`, `week`, `month`,
 `quarter` (90-day) and `year`.
 
 **Keyed on `kind`, not on a day count**, and that correction matters more than it looks. `days` is
@@ -411,6 +411,10 @@ the platform cannot see.
 A kind with nothing behind it near a given search is shown **disabled** rather than hidden. Hiding them would make
 the set of durations change from one search to the next, which reads as an interface glitch; a
 greyed chip saying "no gym near here sells this pass" is a true statement about coverage.
+
+**Amended 2026-12-23:** only when the answer lists passes for every gym. The endpoint does not send
+passes or hours yet (FTNSS-FIT/FTNSS-Consumer-Web#1169), and the panel said that sentence anyway. An
+answer without passes now shows no pass filters, and one without hours no "Open now".
 
 Availability is derived from **the response**, never from this list, so a kind that gains inventory
 lights up without a code change and one that loses it greys out the same way.

@@ -46,7 +46,7 @@
 </p>
 
 Open a hotel listing on Airbnb, Booking.com, Expedia, Hotels.com or Vrbo, click the icon, and see the
-FTNSS gyms near that stay with walking distances and a link straight to each one. It reads the page
+FTNSS gyms near that stay with approximate distances and a link straight to each one. It reads the page
 **only when you click**, and the only thing that ever leaves your browser is a single coordinate
 rounded to a 250m grid — never the URL, the hotel, or anything else about what you were doing.
 
@@ -58,8 +58,9 @@ rounded to a 250m grid — never the URL, the hotel, or anything else about what
 
 - **Nearby gyms, nearest first.** Up to six FTNSS gyms within 5km of the listing, each with an
   approximate distance and a link that opens the gym on the FTNSS site.
-- **Reads the page only on click.** Nothing runs while you browse. There is no background crawl and
-  no content script watching you type.
+- **Reads the page only on click.** On the listed sites a small script waits for the panel to ask. Until
+  then it reads nothing. There is no background crawl. (With the measurement tools in Settings switched
+  on, it also times each listing page as it loads. They are off unless you turn them on.)
 - **Fails closed, out loud.** When a page does not publish a usable location, the panel says the
   location could not be read. It never guesses, and it never picks one listing's coordinates off a
   page that describes several.
@@ -67,8 +68,9 @@ rounded to a 250m grid — never the URL, the hotel, or anything else about what
   is rounded too — `~1.2 km`, never `1,247 m`. Precision the input cannot support is a lie.
 - **57 languages.** Pick one and gym links open on that version of the site. Only languages FTNSS
   actually serves are offered, because an unrecognised prefix silently 404s.
-- **Pass filters and opening hours.** Day, 3-day, week, month, 90-day and year, plus an Open Now
-  button. A filter with nothing behind it greys out rather than returning an empty list.
+- **Pass filters and opening hours**, once the endpoint sends them; it does not yet. Day, 3-day, week,
+  month, 90-day and year, plus an Open Now button. A pass no nearby gym sells greys out rather than
+  returning an empty list.
 
 ## Install it in Chrome
 

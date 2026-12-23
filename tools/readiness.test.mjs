@@ -8,13 +8,15 @@ import assert from 'node:assert/strict';
 const found = (lat) => ({ status: 'found', lat, lon: 2 });
 const NOTHING = { status: 'not_found' };
 
-async function open(first) {
+async function open(first, { tools = true } = {}) {
   let now = 0;
   const timers = [];
   const page = { reading: first, address: false };
   const listeners = {};
   let answer = null;
-  globalThis.__extract = () => ({
+  let reads = 0;
+  let changed = null;
+  globalThis.__extract = () => (reads += 1, {
     result: page.reading,
     tiers: { tier1: NOTHING, tier2: NOTHING, tier3: page.address ? { status: 'found_address' } : NOTHING },
   });
@@ -30,7 +32,11 @@ async function open(first) {
   globalThis.location = { href: 'a', hostname: 'h' };
   const stub = 'data:text/javascript,export const runExtraction = () => globalThis.__extract();';
   globalThis.chrome = {
-    runtime: { id: 'x', getURL: () => stub, onMessage: { addListener: (fn) => { answer = fn; } } },
+    runtime: { id: 'x', getURL: (path) => (path === 'lib/prefs.js' ? new URL('../src/lib/prefs.js', import.meta.url).href : stub), onMessage: { addListener: (fn) => { answer = fn; } } },
+    storage: {
+      local: { get: async (key) => (tools ? { [key]: { devMode: true } } : {}) },
+      onChanged: { addListener: (fn) => { changed = fn; } },
+    },
   };
   globalThis.document = {};
   const flush = () => new Promise((resolve) => real.setTimeout(resolve, 5));
@@ -50,15 +56,23 @@ async function open(first) {
       }
       now = end;
     },
-    async go(url) {
-      globalThis.location.href = url;
-      listeners.popstate();
+    reads: () => reads,
+    async setTools(devMode) {
+      changed({ 'ftnss.prefs': { newValue: { devMode } } }, 'local');
       await flush();
     },
-    timing() {
+    async go(url) {
+      globalThis.location.href = url;
+      listeners.popstate?.();
+      await flush();
+    },
+    ask() {
       let reply;
       answer({ type: 'FTNSS_READ' }, { id: 'x' }, (r) => { reply = r; });
-      return reply.timing;
+      return reply;
+    },
+    timing() {
+      return this.ask().timing;
     },
     close() {
       globalThis.setTimeout = real.setTimeout;
@@ -145,6 +159,57 @@ test('a coordinate that came after the timer gave up is still the old page’s',
     tab.page.reading = found(1);
     tab.timing(); // the popup reads it
     await tab.go('b');
+    assert.equal(tab.timing().readingReadyMs, null);
+  } finally {
+    tab.close();
+  }
+});
+
+test('nothing is read until the panel asks, unless the measurement tools are on', async () => {
+  const tab = await open(found(1), { tools: false });
+  try {
+    await tab.wait(6000);
+    await tab.go('b');
+    await tab.wait(6000);
+    assert.equal(tab.reads(), 0);
+    assert.equal(tab.timing().readingReadyMs, null);
+    assert.equal(tab.reads(), 1);
+
+    await tab.setTools(true); // this page was not timed; the next one is
+    assert.equal(tab.timing().readingReadyMs, null);
+    tab.page.reading = found(9);
+    await tab.go('c');
+    assert.equal(tab.timing().readingReadyMs, 0);
+  } finally {
+    tab.close();
+  }
+});
+
+test('switching the tools off stops the reading on a page that is already open', async () => {
+  const tab = await open(NOTHING);
+  try {
+    await tab.wait(250);
+    await tab.setTools(false);
+    const before = tab.reads();
+    await tab.wait(6000);
+    await tab.go('b');
+    await tab.wait(6000);
+    assert.equal(tab.reads(), before);
+    assert.equal(tab.ask().provisional, false, 'nothing is being timed, so nothing is still settling');
+    await tab.setTools(true); // and on again, without a second set of listeners
+    tab.page.reading = found(9);
+    await tab.go('c');
+    assert.equal(tab.timing().readingReadyMs, 0);
+  } finally {
+    tab.close();
+  }
+});
+
+test('switched on over an open listing, that listing is not taken for the next one', async () => {
+  const tab = await open(found(1), { tools: false });
+  try {
+    await tab.setTools(true);
+    await tab.go('b'); // the old listing is still on screen
     assert.equal(tab.timing().readingReadyMs, null);
   } finally {
     tab.close();

@@ -29,6 +29,15 @@
 (async () => {
   const { runExtraction } = await import(chrome.runtime.getURL('extract/index.js'));
 
+  /**
+   * Whether the measurement tools are on. OFF for everybody but us, and then this script reads
+   * nothing until the panel asks: no timing, no watching for navigation.
+   *
+   * It used to time every listing page from the moment it loaded, while the panel told the person
+   * "this extension reads a page only when you press a button". Nothing was sent, but it was not true.
+   */
+  const { loadPrefs, whenToolsChange } = await import(chrome.runtime.getURL('lib/prefs.js'));
+
   /** Page identity INCLUDING the fragment: some sites drive listing content from the hash. */
   const identityOf = () => location.href;
 
@@ -63,7 +72,8 @@
 
   let readinessIdentity = identityOf();
   let readingReadyMs = null;
-  let readinessSettled = false;
+  /** True while nothing is being timed: "no answer is coming" is what it means to a reader. */
+  let readinessSettled = true;
   /**
    * When the CURRENT page became ready, on the performance timeline.
    *
@@ -95,6 +105,9 @@
   let probeDelayMs = 0;
   /** When address text (tier 3) first appeared. A different event from a coordinate appearing. */
   let addressReadyMs = null;
+  /** Whether the measurement tools are on. Nothing below reads the page while this is false. */
+  let measuring = false;
+  let watching = false;
   /**
    * What the page BEFORE this one showed: its coordinate, and whether an address was on screen.
    *
@@ -128,7 +141,7 @@
     // absent would bias the hit rate upward, because the pages that do this are the slow, heavy
     // ones the product will find hardest.
     for (let attempt = 0; attempt < 20; attempt += 1) {
-      if (readinessIdentity !== startedFor) return; // navigated; this measurement is void
+      if (readinessIdentity !== startedFor || !measuring) return; // navigated or switched off: void
       // ONLY a coordinate settles this timer.
       //
       // `found_address` used to settle it, and a hit requires coordinates — so if address text
@@ -168,10 +181,8 @@
     readinessSettled = true;
   }
 
-  void watchForReadiness();
-
   function onNavigated(uncertaintyMs) {
-    if (identityOf() === readinessIdentity) return;
+    if (!measuring || identityOf() === readinessIdentity) return;
     readinessIdentity = identityOf();
     pageToken = crypto.randomUUID();
     readingReadyMs = null;
@@ -188,19 +199,49 @@
     void watchForReadiness();
   }
 
+  /** @param {boolean} fromLoad  false when switched on later: this page was never timed, so it stays unmeasured. */
+  function startMeasuring(fromLoad) {
+    if (measuring) return;
+    measuring = true;
+    if (fromLoad) {
+      readinessSettled = false;
+      void watchForReadiness();
+    } else {
+      // Another page may have come since the last look, and its token must not be the old one's.
+      readinessIdentity = identityOf();
+      pageToken = crypto.randomUUID();
+      readingReadyMs = null;
+      addressReadyMs = null;
+      // What is on screen now, so the next page's timer can tell it apart.
+      remember(runExtraction(document));
+    }
+    if (!watching) watchNavigation();
+    watching = true;
+  }
+
+  function stopMeasuring() {
+    measuring = false;
+    readinessSettled = true;
+  }
+
   // Best-effort, and deliberately so: this governs a timing figure and nothing else. `navigate`
   // covers pushState where the browser has the Navigation API; the rest are fallbacks for browsers
   // that do not. A missed signal costs an unmeasured latency, not a wrong coordinate.
-  if (typeof navigation !== 'undefined' && typeof navigation.addEventListener === 'function') {
-    // Fires synchronously with the navigation, so detection through it carries no uncertainty.
-    navigation.addEventListener('navigate', () => queueMicrotask(() => onNavigated(0)));
+  function watchNavigation() {
+    if (typeof navigation !== 'undefined' && typeof navigation.addEventListener === 'function') {
+      // Fires synchronously with the navigation, so detection through it carries no uncertainty.
+      navigation.addEventListener('navigate', () => queueMicrotask(() => onNavigated(0)));
+    }
+    addEventListener('popstate', () => onNavigated(0));
+    addEventListener('hashchange', () => onNavigated(0));
+    // Fallback for browsers without the Navigation API. The interval IS the error bar on the readiness
+    // figure, which is why it is carried on the reading rather than quietly ignored.
+    const POLL_MS = 500;
+    setInterval(() => onNavigated(POLL_MS), POLL_MS);
   }
-  addEventListener('popstate', () => onNavigated(0));
-  addEventListener('hashchange', () => onNavigated(0));
-  // Fallback for browsers without the Navigation API. The interval IS the error bar on the readiness
-  // figure, which is why it is carried on the reading rather than quietly ignored.
-  const POLL_MS = 500;
-  setInterval(() => onNavigated(POLL_MS), POLL_MS);
+
+  whenToolsChange((on) => (on ? startMeasuring(false) : stopMeasuring()));
+  void loadPrefs().then((prefs) => { if (prefs.devMode) startMeasuring(true); });
 
   // ── The only thing this script exposes ──────────────────────────────────────
 

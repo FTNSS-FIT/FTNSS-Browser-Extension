@@ -43,3 +43,10 @@ export async function savePrefs(patch) {
   await chrome.storage.local.set({ [KEY]: clean });
   return clean;
 }
+
+/** Tells a page that is already open when the measurement tools are switched on or off. Reads only. */
+export function whenToolsChange(callback) {
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes[KEY] != null) callback(changes[KEY].newValue?.devMode === true);
+  });
+}
