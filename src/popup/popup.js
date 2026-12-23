@@ -236,6 +236,8 @@ async function render() {
   // person decide, not to take the button away: they are looking at the page and can see whether it
   // has finished loading. The record carries whether it had settled, so the report can separate them.
   let recorded = false;
+  /** A save is running. `recorded` turns true only when it ends, so without this two quick clicks saved twice. */
+  let saving = false;
   const settling = reading.provisional === true;
   const progressEl = el('div', null, 'muted');
   readingEl.appendChild(progressEl);
@@ -403,8 +405,18 @@ async function render() {
     });
   }
 
-  async function log({ notAListing = false } = {}) {
-    if (recorded) return; // one record per popup opening
+  async function log(options) {
+    if (recorded || saving) return; // one record per popup opening
+    saving = true;
+    try {
+      await logOnce(options);
+    } finally {
+      // A refused or failed save leaves the controls up, and the person can try again.
+      saving = false;
+    }
+  }
+
+  async function logOnce({ notAListing = false } = {}) {
     // Stop re-reading: a refresh mid-log would replace the controls under the person's hands.
     if (pollTimer != null) {
       clearTimeout(pollTimer);

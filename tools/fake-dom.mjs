@@ -43,7 +43,18 @@ export function elementNode(tagName, children) {
   };
 }
 
-/** Tier 1 only ever asks for one selector. */
+/** A page that also has a title, and headings, which tier 1 compares listing names with. */
+export function namedDocument({ title = '', headings = [] }, ...blocks) {
+  return {
+    title,
+    ...fakeDocument({
+      'script[type="application/ld+json"]': blocks.map((block) => scriptNode(JSON.stringify(block))),
+      h1: headings.map(textNode),
+    }),
+  };
+}
+
+/** Tier 1 asks for the blocks, and for headings only when a coordinate's owner is in doubt. */
 export function ldJsonDocument(...blocks) {
   return fakeDocument({ 'script[type="application/ld+json"]': blocks.map(scriptNode) });
 }

@@ -163,9 +163,18 @@ test('the popup loads, renders and logs a still-settling Booking page', async ()
 
 test('pressing Log twice records once', async () => {
   // Records carry no identifier by design, so a duplicate cannot be found or removed later.
+  // Two clicks before the first save ends: the guard used to be set only after it. (#4)
+  //
+  // The popup module runs once per process, so this loads a second copy of it.
+  installDom();
   const { local } = installChrome(BOOKING_READING);
-  const records = local.get('phase1_records') ?? [];
-  assert.ok(records.length <= 1);
+  await import('../src/popup/popup.js?twice');
+  await settle();
+  const logButton = findByText('Log').at(-1);
+  logButton.click();
+  logButton.click();
+  await settle();
+  assert.equal((local.get('phase1_records') ?? []).length, 1);
 });
 
 test('the popup does not await the page read before painting', () => {
