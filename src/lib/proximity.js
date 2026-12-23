@@ -122,7 +122,7 @@ const currency = (value) =>
  * days meant this extension was filtering by a column the rest of the platform ignores, and my
  * measurement of "which durations exist" answered a question about the wrong column.
  *
- * `weekend` is the 3-day pass. `quarter` is the 90-day one, and it exists for a legal reason rather
+ * `three_day` is the 3-day pass (the enum never had a `weekend`). `quarter` is the 90-day one, and it exists for a legal reason rather
  * than a product one: **Pennsylvania caps prepaid membership contracts at three months**, so a
  * quarter pass is how a PA gym sells anything longer than a month. There is a live PA gym. Dropping
  * it because a query returned no rows would have removed the mechanism that keeps a whole US state
@@ -132,7 +132,7 @@ const currency = (value) =>
  * `quarter` is canonical everywhere, and honouring both would let a stale producer populate a
  * duration the rest of the platform cannot see.
  */
-const PASS_KINDS = Object.freeze(['day', 'weekend', 'week', 'month', 'quarter', 'year']);
+const PASS_KINDS = Object.freeze(['day', 'three_day', 'week', 'month', 'quarter', 'year']);
 
 /** Canonical order, shortest to longest, with quarter between month and year. */
 const kindRank = (kind) => PASS_KINDS.indexOf(kind);
@@ -146,11 +146,14 @@ const kindRank = (kind) => PASS_KINDS.indexOf(kind);
  * `price` where an all-in figure exists, the panel understates what someone will be charged, and a
  * number that is wrong in the customer's favour is still wrong.
  *
+ * NULL WHEN THE ANSWER HAS NO PASSES FIELD, and [] only when it says there are none. "The server did
+ * not say" shown as "no gym near here sells this pass" is a false statement about our own gyms.
+ *
  * Bounded at MAX_PASSES because this drives a filter, and sorted canonically so the panel never
  * depends on server order for something it presents as an ordered set.
  */
 function passesFrom(raw) {
-  if (!Array.isArray(raw)) return [];
+  if (!Array.isArray(raw)) return null;
   const out = [];
   for (const item of raw.slice(0, MAX_PASSES)) {
     if (item == null || typeof item !== 'object') continue;

@@ -413,13 +413,13 @@ test('passes sort canonically, with quarter between month and year', async () =>
       { kind: 'quarter', price: 210, currency: 'USD' },
       { kind: 'day', price: 20, currency: 'USD' },
       { kind: 'month', price: 90, currency: 'USD' },
-      { kind: 'weekend', price: 40, currency: 'USD' },
+      { kind: 'three_day', price: 40, currency: 'USD' },
       { kind: 'week', price: 45, currency: 'USD' },
     ] }] }),
   });
   assert.deepEqual(
     answer.gyms[0].passes.map((p) => p.kind),
-    ['day', 'weekend', 'week', 'month', 'quarter', 'year'],
+    ['day', 'three_day', 'week', 'month', 'quarter', 'year'],
   );
 });
 
