@@ -95,6 +95,20 @@
   let probeDelayMs = 0;
   /** When address text (tier 3) first appeared. A different event from a coordinate appearing. */
   let addressReadyMs = null;
+  /**
+   * What the page BEFORE this one showed: its coordinate, and whether an address was on screen.
+   *
+   * Booking sites change the URL first and swap the listing after, so the first look at a new page
+   * often reads the old one. That stopped the new page's timer within a few milliseconds, with the
+   * old listing's coordinate, and every such page counted as fast. A reading that is still the old
+   * page's does not stop the timer. Two listings at one point therefore stay unmeasured, which is
+   * the honest answer. In memory only, and never sent anywhere.
+   */
+  let lastPoint = null;
+  let oldPoint = null;
+  let lastHadAddress = false;
+  let oldAddressMayRemain = false;
+  const isOldPoint = (r) => oldPoint != null && r.lat === oldPoint.lat && r.lon === oldPoint.lon;
 
   async function watchForReadiness() {
     const startedFor = readinessIdentity;
@@ -116,7 +130,8 @@
       // (Codex review round 21, PR #1.)
       const extraction = runExtraction(document);
       const status = extraction.result.status;
-      if (status === 'found') {
+      if (status === 'found' && !isOldPoint(extraction.result)) {
+        lastPoint = { lat: extraction.result.lat, lon: extraction.result.lon };
         readingReadyMs = readyAt == null ? null : Math.max(0, performance.now() - readyAt);
         // The coordinate became available at some point between the previous probe and this one, so
         // the true readiness is up to one probe interval EARLIER than measured. Without carrying
@@ -134,7 +149,10 @@
       // visible-address readiness of a few hundred milliseconds on pages that never rendered one at
       // all, and the latency finding is one of the few numbers here nobody can sanity-check by eye.
       // (Codex, PR #10.)
-      if (extraction.tiers.tier3.status === 'found_address' && addressReadyMs == null) {
+      const hasAddress = extraction.tiers.tier3.status === 'found_address';
+      if (!hasAddress) oldAddressMayRemain = false; // gone, so the next one belongs to this page
+      else if (!oldAddressMayRemain) lastHadAddress = true;
+      if (hasAddress && !oldAddressMayRemain && addressReadyMs == null) {
         addressReadyMs = readyAt == null ? null : Math.max(0, performance.now() - readyAt);
       }
       await new Promise((resolve) => setTimeout(resolve, 250));
@@ -153,6 +171,9 @@
     readingReadyMs = null;
     addressReadyMs = null;
     readinessSettled = false;
+    // Kept across two quick navigations: the page in between may never have shown anything.
+    oldPoint = lastPoint;
+    oldAddressMayRemain = lastHadAddress;
     // A same-document navigation has no navigation entry, so NOW is the baseline. This is the fix
     // for readiness times measured from a document loaded minutes earlier.
     pageReadyAt = performance.now();

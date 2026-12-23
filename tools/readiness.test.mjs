@@ -1,0 +1,126 @@
+// The "how long until this page is readable" timer, when the site changes the URL before the listing. (#4)
+//
+// Runs the real content.js on a clock this file moves by hand.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const found = (lat) => ({ status: 'found', lat, lon: 2 });
+const NOTHING = { status: 'not_found' };
+
+async function open(first) {
+  let now = 0;
+  const timers = [];
+  const page = { reading: first, address: false };
+  const listeners = {};
+  let answer = null;
+  globalThis.__extract = () => ({
+    result: page.reading,
+    tiers: { tier1: NOTHING, tier2: NOTHING, tier3: page.address ? { status: 'found_address' } : NOTHING },
+  });
+  const real = { setTimeout: globalThis.setTimeout, setInterval: globalThis.setInterval, performance: globalThis.performance };
+  Object.defineProperty(globalThis, 'performance', {
+    configurable: true,
+    writable: true,
+    value: { now: () => now, getEntriesByType: () => [{ domContentLoadedEventEnd: 0 }] },
+  });
+  globalThis.setTimeout = (fn, ms) => timers.push({ at: now + ms, fn });
+  globalThis.setInterval = () => 0;
+  globalThis.addEventListener = (type, fn) => { listeners[type] = fn; };
+  globalThis.location = { href: 'a', hostname: 'h' };
+  const stub = 'data:text/javascript,export const runExtraction = () => globalThis.__extract();';
+  globalThis.chrome = {
+    runtime: { id: 'x', getURL: () => stub, onMessage: { addListener: (fn) => { answer = fn; } } },
+  };
+  globalThis.document = {};
+  const flush = () => new Promise((resolve) => real.setTimeout(resolve, 5));
+  await import(`../src/content.js?${Math.random()}`);
+  await flush();
+  return {
+    page,
+    async wait(ms) {
+      const end = now + ms;
+      for (;;) {
+        timers.sort((a, b) => a.at - b.at);
+        if (timers.length === 0 || timers[0].at > end) break;
+        const next = timers.shift();
+        now = next.at;
+        next.fn();
+        await flush();
+      }
+      now = end;
+    },
+    async go(url) {
+      globalThis.location.href = url;
+      listeners.popstate();
+      await flush();
+    },
+    timing() {
+      let reply;
+      answer({ type: 'FTNSS_READ' }, { id: 'x' }, (r) => { reply = r; });
+      return reply.timing;
+    },
+    close() {
+      globalThis.setTimeout = real.setTimeout;
+      globalThis.setInterval = real.setInterval;
+      Object.defineProperty(globalThis, 'performance', { configurable: true, writable: true, value: real.performance });
+    },
+  };
+}
+
+test('the old listing’s coordinate does not stop the new page’s timer', async () => {
+  const tab = await open(found(1));
+  try {
+    assert.equal(tab.timing().readingReadyMs, 0);
+    await tab.wait(10_000);
+    await tab.go('b'); // the listing on screen is still the old one
+    assert.equal(tab.timing().readingReadyMs, null);
+    await tab.wait(600);
+    tab.page.reading = found(9);
+    await tab.wait(400);
+    assert.equal(tab.timing().readingReadyMs, 750); // the first look after the swap
+    assert.equal(tab.timing().probeDelayMs, 250);
+  } finally {
+    tab.close();
+  }
+});
+
+test('two quick navigations still remember the listing on screen', async () => {
+  const tab = await open(found(1));
+  try {
+    await tab.go('b');
+    await tab.go('c');
+    assert.equal(tab.timing().readingReadyMs, null);
+  } finally {
+    tab.close();
+  }
+});
+
+test('a listing at the same point is unmeasured, never fast', async () => {
+  const tab = await open(found(1));
+  try {
+    await tab.go('b');
+    await tab.wait(6000);
+    assert.equal(tab.timing().readingReadyMs, null);
+  } finally {
+    tab.close();
+  }
+});
+
+test('the old address does not count as the new page’s address', async () => {
+  const tab = await open(NOTHING);
+  try {
+    tab.page.address = true;
+    await tab.wait(250);
+    assert.equal(tab.timing().addressReadyMs, 250);
+    await tab.go('b');
+    assert.equal(tab.timing().addressReadyMs, null);
+    tab.page.address = false;
+    await tab.wait(250);
+    tab.page.address = true;
+    await tab.wait(250);
+    assert.equal(tab.timing().addressReadyMs, 500);
+  } finally {
+    tab.close();
+  }
+});

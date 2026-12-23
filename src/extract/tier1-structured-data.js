@@ -152,6 +152,45 @@ function* walk(root) {
  * from a site that genuinely withholds them. That is the difference between "a market we cannot
  * serve" and "a bug in our reader", which is the most consequential distinction this phase makes.
  */
+/** A name, reduced to what two spellings of it share. Page text: compared here, never returned. */
+const nameKey = (value) =>
+  typeof value === 'string'
+    ? value.slice(0, 300).normalize('NFKD').toLowerCase().replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim()
+    : '';
+
+/** What the page calls itself: its title and main headings. */
+function pageNames(doc) {
+  const texts = [doc.title];
+  for (const heading of Array.from(doc.querySelectorAll('h1')).slice(0, 5)) texts.push(heading.textContent);
+  return texts.map(nameKey).filter((name) => name.length > 0);
+}
+
+const containsName = (text, name) => ` ${text} `.includes(` ${name} `);
+
+/**
+ * Whether the page is named after a listing that published no location, while the one coordinate
+ * belongs to a listing with another name: a "similar properties" block. (#11)
+ *
+ * Deliberately narrow. Refusing every page that has a node without a location took Airbnb from 100%
+ * to 0%, because its pages carry several such nodes. This needs three things the page states itself:
+ * the coordinate has a name, that name is not in the page's title or headings, and another listing's
+ * name is. A coordinate without a name is still accepted, so that part of the gap stays open.
+ */
+function coordinateIsAnotherListings(doc, candidates) {
+  const located = candidates.find((c) => c.coordinate);
+  const locatedNames = [...(located?.names ?? [])];
+  if (locatedNames.length === 0) return false;
+  const bareNames = candidates.filter((c) => c !== located).flatMap((c) => [...c.names]);
+  if (bareNames.length === 0) return false;
+  const page = pageNames(doc);
+  const onPage = (name) => page.some((text) => containsName(text, name));
+  if (locatedNames.some(onPage)) return false;
+  return bareNames.some(
+    // "Hotel Lisboa" and "Hotel Lisboa, Double Room" are one listing told twice.
+    (name) => onPage(name) && !locatedNames.some((l) => containsName(l, name) || containsName(name, l)),
+  );
+}
+
 /** Conservative merge: a component survives only if both candidates have it. */
 function intersectComponents(a, b) {
   return {
@@ -312,6 +351,7 @@ export function extractFromStructuredData(doc) {
         ? node['@id'].trim()
         : null;
       const nodeCoordinates = coordinatesIn(node);
+      const nodeName = nameKey(node.name);
       const nodeValues = addressValuesOf(node);
       const nodePoint = nodeCoordinates.found
         ? { lat: nodeCoordinates.lat, lon: nodeCoordinates.lon }
@@ -368,6 +408,7 @@ export function extractFromStructuredData(doc) {
           // a place even though it is not a usable one.
           unusable: nodeCoordinates.sawUnusable === true,
           ids: new Set(identity == null ? [] : [identity]),
+          names: new Set(nodeName === '' ? [] : [nodeName]),
           values: nodeValues,
           point: nodePoint,
           address: nodeComponents != null,
@@ -376,6 +417,7 @@ export function extractFromStructuredData(doc) {
         });
       } else {
         if (identity != null) candidate.ids.add(identity);
+        if (nodeName !== '') candidate.names.add(nodeName);
         candidate.unusable = candidate.unusable || nodeCoordinates.sawUnusable === true;
         candidate.values = mergeAddressValues(candidate.values, nodeValues);
         candidate.point = candidate.point ?? nodePoint;
@@ -489,6 +531,10 @@ export function extractFromStructuredData(doc) {
 
   if (best != null && (candidateOverflow || locationClaims > 1)) {
     return withComponents(ambiguous('coordinates could not be attributed among several listings'));
+  }
+
+  if (best != null && coordinateIsAnotherListings(doc, seenCandidates)) {
+    return withComponents(ambiguous('coordinates belong to a listing the page is not named after'));
   }
 
   if (best != null) {
