@@ -8,7 +8,7 @@
 
 import { extractFromStructuredData } from './tier1-structured-data.js';
 import { extractFromMapLinks } from './tier2-map-links.js';
-import { extractFromAddressText } from './tier3-address-text.js';
+import { extractFromAddressText, addressTextCensus } from './tier3-address-text.js';
 import { isFound, isFoundAddress, isAmbiguous, isAddressAmbiguous, ambiguous } from './result.js';
 import { distanceMetres } from '../lib/geo.js';
 import { textCorroboratesAddress } from './address-components.js';
@@ -33,13 +33,14 @@ function time(fn) {
 
 /**
  * @param {Document} doc
+ * @param {{census?: boolean}} [options]  count what the page describes, for the measurement tools only
  * @returns {{
  *   result: object,
  *   tiers: {tier1: object, tier2: object, tier3: object},
  *   timing: {tier1Ms: number, tier2Ms: number, tier3Ms: number, totalMs: number}
  * }}
  */
-export function runExtraction(doc) {
+export function runExtraction(doc, { census = false } = {}) {
   const t1 = time(() => extractFromStructuredData(doc));
   const t2 = time(() => extractFromMapLinks(doc));
   const t3 = time(() => extractFromAddressText(doc));
@@ -126,12 +127,15 @@ export function runExtraction(doc) {
   // inside the browser. Storage projects through an allowlist and would have dropped them, but an
   // allowlist that is the only thing standing between an address and an export file is one edit
   // away from not being. Removed here, at the boundary that put them there.
-  const shed = ({ addressValues, manyCandidates, ...rest }) => rest;
+  const shed = ({ addressValues, manyCandidates, census: counts, censusAddress, ...rest }) => rest;
+  const shown = census ? time(() => addressTextCensus(doc, t1.value.censusAddress ?? null)).value : null;
 
   return {
     // Which address components the page published, presence only — the question the geocoding
     // decision turns on, answerable without transmitting an address. (docs/DECISIONS.md 13.)
     addressComponents: t1.value.addressComponents ?? null,
+    // Counts, never text. Null when not asked for, which is not the same as zero.
+    census: census ? { ...t1.value.census, ...shown } : null,
     result: shed(result),
     tiers: { tier1: shed(t1.value), tier2: shed(t2.value), tier3: shed(t3.value) },
     timing: {

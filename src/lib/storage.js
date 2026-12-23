@@ -385,6 +385,8 @@ const EXPORT_FIELDS = [
   // "can we geocode without sending the street?" turns on this, and it is answerable without ever
   // transmitting an address. (docs/DECISIONS.md 13.)
   'addressComponents',
+  // How many listings and addresses the page describes. Counts only. (docs/PHASE-1-FINDINGS.md)
+  'census',
   'precisionVerdict',
   'softNavigation',
   'domSettled',
@@ -530,6 +532,25 @@ function exportableAddressComponents(components) {
   };
 }
 
+const CENSUS_COUNTS = [
+  'lodgingNodes', 'listings', 'withPoint', 'withAddress', 'bare', 'pointUnnamed',
+  'streets', 'streetsNumbered', 'streetsByPostcode',
+  'addressesShown', 'addressesDistinct', 'addressesMatching',
+];
+
+/** Rebuilt from whole numbers. Null means it was not measured, which is not zero. */
+function exportableCensus(census) {
+  if (census == null || typeof census !== 'object') return null;
+  const out = {};
+  for (const key of CENSUS_COUNTS) {
+    const value = census[key];
+    // Capped: past that the number says nothing about the page type, and could single out one page.
+    out[key] = Number.isInteger(value) && value >= 0 ? Math.min(value, 99) : null;
+  }
+  out.firstMatches = typeof census.firstMatches === 'boolean' ? census.firstMatches : null;
+  return out;
+}
+
 function exportableTiers(tiers) {
   if (tiers == null || typeof tiers !== 'object') return null;
   const tier = (value) => (TIER_STATUSES.has(value) ? value : 'not_found');
@@ -572,6 +593,7 @@ export function exportableRecords(records) {
     if (out.addressComponents !== undefined) {
       out.addressComponents = exportableAddressComponents(out.addressComponents);
     }
+    if (out.census !== undefined) out.census = exportableCensus(out.census);
     out.result = exportableResult(record.result);
     return out;
   });

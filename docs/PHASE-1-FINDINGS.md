@@ -171,6 +171,34 @@ was called and what it divided by. One evening of a person clicking found more.
 
 ---
 
+## Still open: whose address, and whose coordinate
+
+Two rules were left as they are on purpose, because tightening them without numbers could cost more
+right answers than it saves wrong ones (moved here from #12, with what is left of #11):
+
+1. **The reader takes the first address on screen.** If the structured data describes a related hotel
+   and so does the first visible address, they agree and the wrong hotel is recorded. Refusing every
+   page that shows two addresses would fail pages that also show a company address or a nearby sight.
+2. **A street can pass as a building because of its postcode.** "Oxford Street" with a postcode is a
+   road. House numbers are written differently in every country, so a strict rule would quietly call
+   whole markets unreadable.
+3. **A coordinate can belong to a listing with no name,** which cannot be checked against the heading.
+
+Since 0.5.37 the measurement tools record counts for all three on every logged page, never any text:
+listings in the structured data and how many have a coordinate, an address or no name; addresses on
+screen, how many differ and how many match the structured one; streets with and without a number.
+`tools/report.mjs` prints them per site under WHAT THE PAGE DESCRIBES.
+
+**What decides it,** over a normal batch of about 20 pages a site:
+
+- "first address on screen is not the structured one, and a later one is" above zero: look further
+  than the first. If it stays at zero, leave the rule alone.
+- "a street without a building number, accepted because of its postcode": open those pages before
+  changing anything. The country is not recorded (DECISIONS 13), so measure one market at a time.
+- "a coordinate whose listing has no name" near zero: refuse those pages. Common: leave it.
+
+---
+
 ## Recommendation
 
 **Phase 1's read-rate gate is passed, with the shape of the answer different from the one the spec

@@ -510,6 +510,7 @@ async function render() {
         timing: reading.timing,
         tiers: reading.tiers,
         addressComponents: reading.addressComponents ?? null,
+        census: reading.census ?? null,
         errorMetres,
         result: reading.result,
         // Recomputed from the reading we are actually logging, not from the render-time snapshot.

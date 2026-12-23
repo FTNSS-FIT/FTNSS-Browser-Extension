@@ -252,7 +252,7 @@
     if (message?.type !== 'FTNSS_READ') return false;
 
     const started = performance.now();
-    const extraction = runExtraction(document);
+    const extraction = runExtraction(document, { census: measuring });
     remember(extraction); // a coordinate that came after the timer gave up is still this page's
 
     sendResponse({
@@ -294,6 +294,7 @@
       // (Codex review round 22, PR #1.)
       // Presence flags and a country code, never an address. See extract/address-components.js.
       addressComponents: extraction.addressComponents,
+      census: extraction.census,
       provisional: !readinessSettled && extraction.result.status !== 'found',
       pageToken,
       // Compared against the operator's declared cohort IN THE BROWSER, to catch a mislabelled

@@ -10,6 +10,7 @@
 // locally. It is never rendered as markup and never sent anywhere.
 
 import { foundAddress, notFound } from './result.js';
+import { textCorroboratesAddress } from './address-components.js';
 
 const MAX_ADDRESS_CHARS = 300;
 /** Nodes examined across ALL selectors. A page controls how many elements match ours. */
@@ -156,4 +157,48 @@ export function extractFromAddressText(doc) {
     }
   }
   return notFound('no address-shaped text found');
+}
+
+/** Letters and digits only, so spacing and punctuation do not make one address two. */
+const textKey = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+
+/**
+ * How many addresses the page shows, and whether they agree with its structured data. COUNTS ONLY.
+ *
+ * `extractFromAddressText` stops at the first, and whether that is the right one is an open question
+ * (docs/PHASE-1-FINDINGS.md, "Still open"). This looks at all of them. It is separate because it is
+ * more work, and the readiness timer re-runs the extractors four times a second.
+ *
+ * @param {Document} doc
+ * @param {object|null} structured  the address values tier 1 read, or null when it has none to compare
+ */
+export function addressTextCensus(doc, structured) {
+  const seen = new Set();
+  const shown = [];
+  let visited = 0;
+  for (const selector of SELECTORS) {
+    for (const node of doc.querySelectorAll(selector)) {
+      if (visited >= MAX_NODES) break;
+      visited += 1;
+      if (seen.has(node)) continue; // one element can match several selectors
+      seen.add(node);
+      const text = cleanText(node);
+      if (looksLikeAddress(text)) shown.push({ node, text });
+    }
+  }
+  // Only the innermost: a wrapper around an address is the same address again.
+  const inner = shown.filter((a) => !shown.some((b) => b !== a && a.node.contains?.(b.node)));
+  // The one the reader would have used is the first in SELECTOR order, wrapper or not.
+  // Without a street there is nothing to compare: a postcode alone covers a neighborhood in the US.
+  const comparable = Boolean(structured?.street);
+  return {
+    addressesShown: inner.length,
+    addressesDistinct: new Set(inner.map((a) => textKey(a.text))).size,
+    addressesMatching: comparable
+      ? inner.filter((a) => textCorroboratesAddress(structured, a.text)).length
+      : null,
+    firstMatches: comparable && shown.length > 0
+      ? textCorroboratesAddress(structured, shown[0].text)
+      : null,
+  };
 }
