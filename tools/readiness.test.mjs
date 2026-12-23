@@ -17,6 +17,7 @@ async function open(first, { tools = true } = {}) {
   let reads = 0;
   let changed = null;
   globalThis.__extract = () => (reads += 1, {
+    timing: { totalMs: 1 },
     result: page.reading,
     tiers: { tier1: NOTHING, tier2: NOTHING, tier3: page.address ? { status: 'found_address' } : NOTHING },
   });

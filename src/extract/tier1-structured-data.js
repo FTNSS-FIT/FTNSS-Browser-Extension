@@ -14,6 +14,7 @@ import {
   addressComponentsOf,
   describesAPlace,
   addressValuesOf,
+  isBuildingNumbered,
   addressesCompatible,
   addressesOverlap,
   mergeAddressValues,
@@ -271,12 +272,34 @@ function coordinatesIn(node) {
 }
 
 /**
+ * How many things the structured data describes, and how completely. COUNTS ONLY: two attribution
+ * rules are waiting on these numbers (docs/PHASE-1-FINDINGS.md, "Still open").
+ */
+function structuredCensus(candidates, nodes) {
+  const count = (test) => candidates.filter(test).length;
+  const numbered = (c) => isBuildingNumbered(c.values?.street);
+  return {
+    lodgingNodes: nodes,
+    listings: candidates.length,
+    withPoint: count((c) => c.coordinate),
+    withAddress: count((c) => c.address),
+    bare: count((c) => !c.coordinate && !c.address && !c.unusable),
+    // A coordinate nobody can match to the page's heading: what is left of #11.
+    pointUnnamed: count((c) => c.coordinate && c.names.size === 0),
+    streets: count((c) => Boolean(c.values?.street)),
+    streetsNumbered: count((c) => Boolean(c.values?.street) && numbered(c)),
+    // Accepted as a building only because of its postcode. "Oxford Street" with a postcode is one.
+    streetsByPostcode: count((c) => Boolean(c.values?.street) && !numbered(c) && c.components?.streetNamesABuilding === true),
+  };
+}
+
+/**
  * @param {Document} doc
  * @returns {{status:'found'}|{status:'not_found'}}
  */
 export function extractFromStructuredData(doc) {
   const scripts = doc.querySelectorAll('script[type="application/ld+json"]');
-  if (scripts.length === 0) return notFound('no ld+json blocks on page');
+  if (scripts.length === 0) return { ...notFound('no ld+json blocks on page'), census: structuredCensus([], 0) };
 
   let parsedAny = false;
   let sawLodgingWithoutGeo = false;
@@ -321,6 +344,8 @@ export function extractFromStructuredData(doc) {
   /** The first usable lodging coordinate; every later one must agree with it. */
   let best = null;
   let visited = 0;
+  /** Lodging entries read, repeats included. Only for the census. */
+  let lodgingNodes = 0;
 
   for (const script of scripts) {
     if (visited >= MAX_SCRIPTS) break;
@@ -341,6 +366,7 @@ export function extractFromStructuredData(doc) {
     for (const node of walk(parsed)) {
       const types = typesOf(node);
       if (!types.some((t) => LODGING_TYPES.has(t))) continue;
+      lodgingNodes += 1;
       // INTERSECT across every lodging node, never take the first.
       //
       // Taking the first meant a page carrying a complete "related hotel" node ahead of an
@@ -435,6 +461,7 @@ export function extractFromStructuredData(doc) {
 
       const coordinates = coordinatesIn(node);
       if (coordinates.conflicting) {
+        // No census: the rest of the page was not read, and a part of a count reads like a count.
         return { ...ambiguous('structured data described two different places'), addressComponents };
       }
       if (!coordinates.found) {
@@ -493,7 +520,10 @@ export function extractFromStructuredData(doc) {
   // the geocoding measurement — so it is dropped whether or not a coordinate rescued the read.
   if (addressConflict) addressComponents = null;
 
-  const withComponents = (result) => ({ ...result, addressComponents, manyCandidates });
+  const census = structuredCensus(seenCandidates, lodgingNodes);
+  // What the visible addresses are compared with. Stripped by the runner, like addressValues.
+  const censusAddress = addressConflict ? null : addressSeen;
+  const withComponents = (result) => ({ ...result, addressComponents, manyCandidates, census, censusAddress });
 
   // THE COORDINATE HAS THE SAME ATTRIBUTION PROBLEM THE ADDRESS DID, and it was filed as #11 to be
   // decided against a lodging-node census rather than in the dark. It is fixed here instead,
@@ -595,6 +625,7 @@ export function extractFromStructuredData(doc) {
       ...ambiguous('structured data described two different places', 'address'),
       addressComponents: null,
       manyCandidates,
+      census,
     };
   }
 

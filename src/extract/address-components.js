@@ -134,7 +134,7 @@ const ROAD_NUMBER = /\b(route|rte|highway|hwy|freeway|expressway|motorway|inters
  * a coordinate that was perfectly attributable. Wrong in both directions from one line — "Route 66"
  * passing and "123 Route 66" failing are the same mistake seen from either side. (Codex, PR #10.)
  */
-function isBuildingNumbered(street) {
+export function isBuildingNumbered(street) {
   if (typeof street !== 'string') return false;
   return hasNonOrdinalNumber(street.replace(ROAD_NUMBER, ' '));
 }

@@ -159,6 +159,29 @@ function summarise(allRows, label) {
     }
   }
 
+  // ── WHAT THE PAGE DESCRIBES ────────────────────────────────────────────────
+  //
+  // Two attribution rules are waiting on these. See "Still open" in docs/PHASE-1-FINDINGS.md.
+  const counted = rows.filter((r) => r.census != null);
+  if (counted.length > 0) {
+    const share = (label, test, of = () => true) => {
+      const base = counted.filter((r) => of(r.census));
+      const n = base.filter((r) => test(r.census)).length;
+      console.log(`    ${label.padEnd(58)}${pct(n, base.length)}   ${n}/${base.length}`);
+    };
+    console.log(`  WHAT THE PAGE DESCRIBES (${counted.length} pages counted)`);
+    share('more than one listing in the structured data', (c) => c.listings > 1, (c) => c.listings != null);
+    share('a listing with neither a coordinate nor an address', (c) => c.bare > 0, (c) => c.listings != null);
+    share('a coordinate whose listing has no name', (c) => c.pointUnnamed > 0, (c) => c.withPoint > 0);
+    share('more than one address on screen', (c) => c.addressesDistinct > 1, (c) => c.addressesShown > 0);
+    // The open risk: both could describe a related hotel, and the listing's own address comes later.
+    share('first address on screen matches, and others differ', (c) => c.addressesMatching < c.addressesShown, (c) => c.firstMatches === true);
+    share('first address on screen is not the structured one', (c) => c.firstMatches === false, (c) => c.firstMatches != null);
+    share('  and a later one is', (c) => c.addressesMatching > 0, (c) => c.firstMatches === false);
+    share('a street without a building number', (c) => c.streetsNumbered < c.streets, (c) => c.streets > 0);
+    share('  accepted because of its postcode', (c) => c.streetsByPostcode > 0, (c) => c.streets > 0 && c.streetsNumbered < c.streets);
+  }
+
   // ── WHETHER IT WAS RIGHT ───────────────────────────────────────────────────
   //
   // A SEPARATE denominator, stated every time. Only a person can say whether a coordinate is the
