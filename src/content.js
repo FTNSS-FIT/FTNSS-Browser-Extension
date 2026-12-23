@@ -36,7 +36,7 @@
    * It used to time every listing page from the moment it loaded, while the panel told the person
    * "this extension reads a page only when you press a button". Nothing was sent, but it was not true.
    */
-  const { loadPrefs, whenToolsTurnOn } = await import(chrome.runtime.getURL('lib/prefs.js'));
+  const { loadPrefs, whenToolsChange } = await import(chrome.runtime.getURL('lib/prefs.js'));
 
   /** Page identity INCLUDING the fragment: some sites drive listing content from the hash. */
   const identityOf = () => location.href;
@@ -105,6 +105,9 @@
   let probeDelayMs = 0;
   /** When address text (tier 3) first appeared. A different event from a coordinate appearing. */
   let addressReadyMs = null;
+  /** Whether the measurement tools are on. Nothing below reads the page while this is false. */
+  let measuring = false;
+  let watching = false;
   /**
    * What the page BEFORE this one showed: its coordinate, and whether an address was on screen.
    *
@@ -138,7 +141,7 @@
     // absent would bias the hit rate upward, because the pages that do this are the slow, heavy
     // ones the product will find hardest.
     for (let attempt = 0; attempt < 20; attempt += 1) {
-      if (readinessIdentity !== startedFor) return; // navigated; this measurement is void
+      if (readinessIdentity !== startedFor || !measuring) return; // navigated or switched off: void
       // ONLY a coordinate settles this timer.
       //
       // `found_address` used to settle it, and a hit requires coordinates — so if address text
@@ -179,7 +182,7 @@
   }
 
   function onNavigated(uncertaintyMs) {
-    if (identityOf() === readinessIdentity) return;
+    if (!measuring || identityOf() === readinessIdentity) return;
     readinessIdentity = identityOf();
     pageToken = crypto.randomUUID();
     readingReadyMs = null;
@@ -196,7 +199,6 @@
     void watchForReadiness();
   }
 
-  let measuring = false;
   /** @param {boolean} fromLoad  false when switched on later: this page was never timed, so it stays unmeasured. */
   function startMeasuring(fromLoad) {
     if (measuring) return;
@@ -208,8 +210,18 @@
       // Another page may have come since the last look, and its token must not be the old one's.
       readinessIdentity = identityOf();
       pageToken = crypto.randomUUID();
+      readingReadyMs = null;
+      addressReadyMs = null;
+      // What is on screen now, so the next page's timer can tell it apart.
+      remember(runExtraction(document));
     }
-    watchNavigation();
+    if (!watching) watchNavigation();
+    watching = true;
+  }
+
+  function stopMeasuring() {
+    measuring = false;
+    readinessSettled = true;
   }
 
   // Best-effort, and deliberately so: this governs a timing figure and nothing else. `navigate`
@@ -228,7 +240,7 @@
     setInterval(() => onNavigated(POLL_MS), POLL_MS);
   }
 
-  whenToolsTurnOn(() => startMeasuring(false));
+  whenToolsChange((on) => (on ? startMeasuring(false) : stopMeasuring()));
   void loadPrefs().then((prefs) => { if (prefs.devMode) startMeasuring(true); });
 
   // ── The only thing this script exposes ──────────────────────────────────────

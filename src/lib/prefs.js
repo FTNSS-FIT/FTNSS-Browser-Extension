@@ -44,9 +44,9 @@ export async function savePrefs(patch) {
   return clean;
 }
 
-/** Calls back when the measurement tools are switched on, for pages that were already open. Reads only. */
-export function whenToolsTurnOn(callback) {
+/** Tells a page that is already open when the measurement tools are switched on or off. Reads only. */
+export function whenToolsChange(callback) {
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes[KEY]?.newValue?.devMode === true) callback();
+    if (area === 'local' && changes[KEY] != null) callback(changes[KEY].newValue?.devMode === true);
   });
 }

@@ -57,8 +57,8 @@ async function open(first, { tools = true } = {}) {
       now = end;
     },
     reads: () => reads,
-    async turnToolsOn() {
-      changed({ 'ftnss.prefs': { newValue: { devMode: true } } }, 'local');
+    async setTools(devMode) {
+      changed({ 'ftnss.prefs': { newValue: { devMode } } }, 'local');
       await flush();
     },
     async go(url) {
@@ -172,11 +172,41 @@ test('nothing is read until the panel asks, unless the measurement tools are on'
     assert.equal(tab.timing().readingReadyMs, null);
     assert.equal(tab.reads(), 1);
 
-    await tab.turnToolsOn(); // this page was not timed; the next one is
-    assert.equal(tab.reads(), 1);
+    await tab.setTools(true); // this page was not timed; the next one is
+    assert.equal(tab.timing().readingReadyMs, null);
     tab.page.reading = found(9);
     await tab.go('c');
     assert.equal(tab.timing().readingReadyMs, 0);
+  } finally {
+    tab.close();
+  }
+});
+
+test('switching the tools off stops the reading on a page that is already open', async () => {
+  const tab = await open(NOTHING);
+  try {
+    await tab.wait(250);
+    await tab.setTools(false);
+    const before = tab.reads();
+    await tab.wait(6000);
+    await tab.go('b');
+    await tab.wait(6000);
+    assert.equal(tab.reads(), before);
+    await tab.setTools(true); // and on again, without a second set of listeners
+    tab.page.reading = found(9);
+    await tab.go('c');
+    assert.equal(tab.timing().readingReadyMs, 0);
+  } finally {
+    tab.close();
+  }
+});
+
+test('switched on over an open listing, that listing is not taken for the next one', async () => {
+  const tab = await open(found(1), { tools: false });
+  try {
+    await tab.setTools(true);
+    await tab.go('b'); // the old listing is still on screen
+    assert.equal(tab.timing().readingReadyMs, null);
   } finally {
     tab.close();
   }
