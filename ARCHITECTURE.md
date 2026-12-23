@@ -90,6 +90,7 @@ That change removed the service worker, all the navigation state, and about 1,00
 
 The content script keeps a small navigation signal — `navigate`, `popstate`, `hashchange`, and a
 500ms poll — used **only** to decide whether the readiness timer still applies to the current page.
+The timer and that signal run only while the measurement tools are switched on.
 If it is wrong, a latency is reported as unmeasured. It can no longer cause a coordinate to be
 attributed to the wrong page, because nothing is stored between navigation and display.
 

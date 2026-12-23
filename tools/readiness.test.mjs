@@ -8,13 +8,15 @@ import assert from 'node:assert/strict';
 const found = (lat) => ({ status: 'found', lat, lon: 2 });
 const NOTHING = { status: 'not_found' };
 
-async function open(first) {
+async function open(first, { tools = true } = {}) {
   let now = 0;
   const timers = [];
   const page = { reading: first, address: false };
   const listeners = {};
   let answer = null;
-  globalThis.__extract = () => ({
+  let reads = 0;
+  let changed = null;
+  globalThis.__extract = () => (reads += 1, {
     result: page.reading,
     tiers: { tier1: NOTHING, tier2: NOTHING, tier3: page.address ? { status: 'found_address' } : NOTHING },
   });
@@ -30,7 +32,11 @@ async function open(first) {
   globalThis.location = { href: 'a', hostname: 'h' };
   const stub = 'data:text/javascript,export const runExtraction = () => globalThis.__extract();';
   globalThis.chrome = {
-    runtime: { id: 'x', getURL: () => stub, onMessage: { addListener: (fn) => { answer = fn; } } },
+    runtime: { id: 'x', getURL: (path) => (path === 'lib/prefs.js' ? new URL('../src/lib/prefs.js', import.meta.url).href : stub), onMessage: { addListener: (fn) => { answer = fn; } } },
+    storage: {
+      local: { get: async (key) => (tools ? { [key]: { devMode: true } } : {}) },
+      onChanged: { addListener: (fn) => { changed = fn; } },
+    },
   };
   globalThis.document = {};
   const flush = () => new Promise((resolve) => real.setTimeout(resolve, 5));
@@ -50,9 +56,14 @@ async function open(first) {
       }
       now = end;
     },
+    reads: () => reads,
+    async turnToolsOn() {
+      changed({ 'ftnss.prefs': { newValue: { devMode: true } } }, 'local');
+      await flush();
+    },
     async go(url) {
       globalThis.location.href = url;
-      listeners.popstate();
+      listeners.popstate?.();
       await flush();
     },
     timing() {
@@ -146,6 +157,26 @@ test('a coordinate that came after the timer gave up is still the old page’s',
     tab.timing(); // the popup reads it
     await tab.go('b');
     assert.equal(tab.timing().readingReadyMs, null);
+  } finally {
+    tab.close();
+  }
+});
+
+test('nothing is read until the panel asks, unless the measurement tools are on', async () => {
+  const tab = await open(found(1), { tools: false });
+  try {
+    await tab.wait(6000);
+    await tab.go('b');
+    await tab.wait(6000);
+    assert.equal(tab.reads(), 0);
+    assert.equal(tab.timing().readingReadyMs, null);
+    assert.equal(tab.reads(), 1);
+
+    await tab.turnToolsOn(); // this page was not timed; the next one is
+    assert.equal(tab.reads(), 1);
+    tab.page.reading = found(9);
+    await tab.go('c');
+    assert.equal(tab.timing().readingReadyMs, 0);
   } finally {
     tab.close();
   }
